@@ -89,3 +89,7 @@ so scroll order and time-grouping both survive.
 
 The alternative is granting your terminal Full Disk Access in
 System Settings → Privacy & Security, after which you can skip the script.
+
+## Licence
+
+MIT: see [LICENSE](LICENSE).
