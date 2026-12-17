@@ -47,14 +47,24 @@ def shrink(g, f):
     return g.reshape(h // f, f, g.shape[1] // f, f).mean(axis=(1, 3))
 
 
-def ncc(ga, tmpl, band_h, x0, x1, dy, dx, min_rows):
-    """Normalised cross-correlation of tmpl against ga at offset (dx, dy)."""
+def ncc(ga, tmpl, band_h, x0, x1, dy, dx, min_rows, cache=None):
+    """Normalised cross-correlation of tmpl against ga at offset (dx, dy).
+
+    The template's zero-mean form and norm depend only on how many rows of it
+    are in play, not on (dx, dy), so a search passes a dict as `cache` to
+    compute them once per row count instead of once per candidate offset.
+    """
     avail = min(band_h, ga.shape[0] - dy)
     if avail < min_rows or x0 + dx < 0 or x1 + dx > ga.shape[1]:
         return -2.0
-    t = tmpl[:avail]
-    tz = t - t.mean()
-    tn = np.sqrt((tz * tz).sum())
+    stats = cache.get(avail) if cache is not None else None
+    if stats is None:
+        t = tmpl[:avail]
+        tz = t - t.mean()
+        stats = (tz, np.sqrt((tz * tz).sum()))
+        if cache is not None:
+            cache[avail] = stats
+    tz, tn = stats
     win = ga[dy:dy + avail, x0 + dx:x1 + dx]
     wz = win - win.mean()
     wn = np.sqrt((wz * wz).sum())
@@ -93,9 +103,10 @@ def best_offset(A, B, maxdx=MAXDX, band=BAND):
     x0S, x1S = x0 // f, x1 // f
     tmplS = gbS[:bhS, x0S:x1S]
     best_s = (-2.0, 0, 0)
+    cache = {}
     for dy in range(int(gaS.shape[0] * 0.10), gaS.shape[0] - 15):
         for dx in range(-maxdx // f, maxdx // f + 1):
-            s = ncc(gaS, tmplS, bhS, x0S, x1S, dy, dx, 30)
+            s = ncc(gaS, tmplS, bhS, x0S, x1S, dy, dx, 30, cache)
             if s > best_s[0]:
                 best_s = (s, dx, dy)
 
@@ -103,9 +114,10 @@ def best_offset(A, B, maxdx=MAXDX, band=BAND):
     cdx, cdy = best_s[1] * f, best_s[2] * f
     tmpl = head[:, x0:x1]
     best = (-2.0, cdx, cdy)
+    cache = {}
     for dy in range(max(0, cdy - 3 * f), min(ha - 60, cdy + 3 * f + 1)):
         for dx in range(cdx - 3 * f, cdx + 3 * f + 1):
-            s = ncc(ga, tmpl, band_h, x0, x1, dy, dx, 120)
+            s = ncc(ga, tmpl, band_h, x0, x1, dy, dx, 120, cache)
             if s > best[0]:
                 best = (s, dx, dy)
     return best
